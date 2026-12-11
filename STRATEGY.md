@@ -5,15 +5,18 @@ with a per-position drawdown brake and a late-window eligibility fallback.
 
 ## Decision rule (per asset, per 15-minute candle)
 
-- Keep the asset's closes. Momentum is the latest close divided by the close 96 steps (24 hours) earlier, minus 1.
+- Keep the asset's closes. Momentum is the latest close divided by the close 96 of that asset's candles
+  earlier (24 hours when no candle is missing), minus 1.
 - **Entry:** if the asset is not held, the step index is at most 270, and momentum is above +0.3%, buy 33% of
   total holdings. With three assets this can invest up to about 99% of holdings, spread across whichever
   assets are trending up, and stays in cash when none are.
 - **Exit:** if the asset is held and momentum falls below -0.3%, or the close falls 6% below the highest
   close seen while the position was held, sell 100% of the position.
 - **Eligibility fallback:** an entry needs at least one filled trade of its own to be prize-eligible. If no
-  trade has filled by step 250, the bot buys 20% of the first asset it sees at that step and sells the whole
-  position on that asset's next candle.
+  trade has filled by step 250, the bot buys 20% of one asset and sells the whole position on that asset's
+  next candle. The fallback is a small state machine tied to that one asset only (it never sells another
+  asset's trend position), and if an order does not fill — for example the asset has no candle at the next
+  step — it retries on later candles instead of giving up.
 
 ## Why this shape
 
