@@ -7,7 +7,7 @@ with a per-position drawdown brake and a late-window eligibility fallback.
 
 - Keep the asset's closes. Momentum is the latest close divided by the close 96 of that asset's candles
   earlier (24 hours when no candle is missing), minus 1.
-- **Entry:** if the asset is not held, the step index is at most 270, and momentum is above +0.3%, buy 33% of
+- **Entry:** if the asset is not held, the step index is at most 270, and momentum is above +0.1%, buy 33% of
   total holdings. With three assets this can invest up to about 99% of holdings, spread across whichever
   assets are trending up, and stays in cash when none are.
 - **Exit:** if the asset is held and momentum falls below -0.5%, or the close falls 6% below the highest
@@ -33,7 +33,7 @@ with a per-position drawdown brake and a late-window eligibility fallback.
 
 ## Local measurement (practice window, kit data)
 
-- This strategy: score 1.0425 (final BTC 1.0634, worst drawdown 1.96%, 9 trades), measured by the kit's
+- This strategy: score 1.0510 (final BTC 1.0727, worst drawdown 2.02%, 9 trades), measured by the kit's
   grade-local and matched by an independent re-implementation of the ledger.
 - References on the same window: hold (no trades) 1.0000 but prize-ineligible; split buy-and-hold 1.0544
   with a deeper drawdown; one-candle momentum about 0.62.
