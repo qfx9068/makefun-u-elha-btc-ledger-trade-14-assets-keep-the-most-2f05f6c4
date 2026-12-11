@@ -3,12 +3,13 @@
 // Strategy (see STRATEGY.md): for each asset, compare the latest close with the close 96 steps (24 h) earlier.
 // Buy 33% of total holdings when that 24 h momentum is above +0.3%, sell the whole position when it falls
 // below -0.3% or when the asset falls 6% from its highest close while held. No new entries after step 270.
-// If no trade has filled by step 250, buy 20% of the first asset seen at that step and close it on its next
-// candle, so the entry always carries at least one filled trade of its own (a rules requirement for prizes).
+// If no trade has filled by step 250, buy 20% of one asset and close it on its next candle, retrying on
+// later candles whenever an order does not fill, so the entry carries at least one filled trade of its
+// own (a rules requirement for prizes) even when individual candles are missing.
 //
-// The bot mirrors the replay's accounting in floating point only to size orders and to know what it holds;
-// every price comparison that decides a trade uses the same mirrored state, so the two deterministic runs
-// the grader performs always agree. Prices themselves are compared as BigInt where they are compared at all.
+// The bot mirrors the replay's accounting in floating point to size orders and to know what it holds;
+// every decision uses only that mirrored state and the candle just received, with no randomness and no
+// clock, so the two deterministic runs the grader performs always agree.
 //
 // Protocol (btc-ledger/v1): one JSON candle per stdin line, exactly one JSON decision per line on stdout.
 
@@ -33,7 +34,11 @@ let btc = 1;
 let filledTrades = 0;
 let stepIndex = -1;
 let lastT = -1;
-let fallbackArmed = false;
+// Eligibility fallback state machine, tied to one specific asset: idle -> buyPending -> held ->
+// sellPending -> done. A stage whose order did not fill (the asset had no candle at the next step)
+// falls back to the previous stage and retries on a later candle, instead of giving up.
+let fbStage: "idle" | "buyPending" | "held" | "sellPending" | "done" = "idle";
+let fbAsset = "";
 
 function stateFor(asset: string): AssetState {
   let s = states.get(asset);
@@ -82,6 +87,7 @@ function decide(line: string): object {
   if (!(openF > 0) || !(closeF > 0)) return { action: "hold" };
 
   // A pending order fills at this candle's open only when this candle is the very next step.
+  let filledSide: "buy" | "sell" | null = null;
   if (s.pending !== null) {
     if (tt === s.pending.t + STEP_MS) {
       if (s.pending.side === "buy") {
@@ -91,6 +97,7 @@ function decide(line: string): object {
           s.qty += q;
           s.peak = closeF;
           filledTrades += 1;
+          filledSide = "buy";
         }
       } else {
         const q = Math.min(s.pending.qty, s.qty);
@@ -98,6 +105,7 @@ function decide(line: string): object {
           btc += q * openF * 0.997;
           s.qty -= q;
           filledTrades += 1;
+          filledSide = "sell";
         }
       }
     }
@@ -107,17 +115,33 @@ function decide(line: string): object {
   s.closes.push(closeF);
   if (s.qty > 0) s.peak = Math.max(s.peak, closeF);
 
-  // Eligibility fallback: one small round trip if nothing has filled late in the window.
-  if (stepIndex === FALLBACK_STEP && filledTrades === 0 && !fallbackArmed && s.qty === 0) {
-    fallbackArmed = true;
-    const spend = equity() * 0.2;
-    s.pending = { side: "buy", t: tt, spend, qty: 0 };
-    return { action: "buy", pct: 20 };
+  // Eligibility fallback: one small round trip, on one specific asset, if nothing has filled late in
+  // the window. It never touches any other asset's position, and it retries after a rejected order.
+  if (fbAsset === asset) {
+    if (fbStage === "buyPending") fbStage = filledSide === "buy" ? "held" : "idle";
+    else if (fbStage === "sellPending") fbStage = filledSide === "sell" ? "done" : "held";
   }
-  if (fallbackArmed && filledTrades === 1 && s.qty > 0) {
-    fallbackArmed = false;
+  if (fbStage === "held" && fbAsset === asset && s.qty > 0) {
+    fbStage = "sellPending";
     s.pending = { side: "sell", t: tt, spend: 0, qty: s.qty };
     return { action: "sell", pct: 100 };
+  }
+  if (
+    fbStage === "idle" &&
+    stepIndex >= FALLBACK_STEP &&
+    stepIndex <= 285 &&
+    filledTrades === 0 &&
+    s.qty === 0
+  ) {
+    let anyPendingBuy = false;
+    for (const o of states.values()) if (o.pending?.side === "buy") anyPendingBuy = true;
+    if (!anyPendingBuy) {
+      fbStage = "buyPending";
+      fbAsset = asset;
+      const spend = equity() * 0.2;
+      s.pending = { side: "buy", t: tt, spend, qty: 0 };
+      return { action: "buy", pct: 20 };
+    }
   }
 
   if (s.closes.length <= LOOKBACK) return { action: "hold" };
