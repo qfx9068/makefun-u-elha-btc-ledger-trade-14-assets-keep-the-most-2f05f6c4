@@ -2,7 +2,7 @@
 //
 // Strategy (see STRATEGY.md): for each asset, compare the latest close with the close 96 steps (24 h) earlier.
 // Buy 33% of total holdings when that 24 h momentum is above +0.3%, sell the whole position when it falls
-// below -0.3% or when the asset falls 6% from its highest close while held. No new entries after step 270.
+// below -0.5% or when the asset falls 6% from its highest close while held. No new entries after step 270.
 // If no trade has filled by step 250, buy 20% of one asset and close it on its next candle, retrying on
 // later candles whenever an order does not fill, so the entry carries at least one filled trade of its
 // own (a rules requirement for prizes) even when individual candles are missing.
@@ -16,7 +16,7 @@
 const STEP_MS = 15 * 60_000;
 const LOOKBACK = 96;
 const ENTRY = 0.003;
-const EXIT = -0.003;
+const EXIT = -0.005;
 const TRAIL = 0.06;
 const BUY_PCT = 33;
 const LAST_ENTRY_STEP = 270;
